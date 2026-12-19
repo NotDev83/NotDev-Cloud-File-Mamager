@@ -225,5 +225,14 @@ Add accounts from **Settings → Cloud Storages**. Enter credentials only in the
 
 <p align="center">
   <strong>Made for a simpler, more organized personal cloud.</strong><br />
-  Released under the <a href="LICENSE">MIT License</a>.
+  ---
+
+## License
+
+This project is licensed under the **GNU General Public License v3.0 (GPL-3.0)**.
+
+Copyright (C) 2026 NotDev-CFM Contributors
+
+You are free to use, modify, and redistribute this software under the terms of the GNU GPL v3.0.
+
 </p>
