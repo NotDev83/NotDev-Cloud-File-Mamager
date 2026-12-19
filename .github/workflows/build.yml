@@ -1,0 +1,78 @@
+name: Validate and build (main diagnostics)
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies and reconcile lockfile
+        run: npm install --no-audit --no-fund
+
+      - name: TypeScript check
+        run: npm run lint
+
+      - name: File API security regression tests
+        run: npm test
+
+      - name: Production build
+        run: npm run build
+
+      - name: Upload production dist
+        uses: actions/upload-artifact@v4
+        with:
+          name: notdev-fmru-dist
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  serv00-api-check:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/feature/api-token-file-api'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Read-only Serv00 API connection test
+        env:
+          API_BASE_URL: https://pipe.jabidl.ir
+          NOTDEV_API_TOKEN: ${{ secrets.NOTDEV_API_TOKEN }}
+          TARGET_PATH: ""
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [[ -z "${NOTDEV_API_TOKEN:-}" ]]; then
+            echo "::error::GitHub Secret NOTDEV_API_TOKEN is missing or unavailable."
+            exit 1
+          fi
+
+          curl --silent --show-error --fail-with-body --get \
+            "${API_BASE_URL}/api/v1/files" \
+            --data-urlencode "path=${TARGET_PATH:-}" \
+            --header "Authorization: Bearer ${NOTDEV_API_TOKEN}" \
+            --output response.json
+
+          jq -e '.success == true and (.entries | type == "array")' response.json >/dev/null
+
+          echo "API authentication succeeded."
+          echo "Project directory: $(jq -r '.path // "."' response.json)"
+          echo "Visible entries:"
+          jq -r '.entries[] | [.type, (.size // "-"), .path] | @tsv' response.json

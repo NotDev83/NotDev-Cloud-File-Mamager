@@ -1,0 +1,371 @@
+name: Serv00 File Operations
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: "list, read, write, create-file, create-directory, rename, delete, backup, deploy-dist"
+        required: true
+        type: choice
+        options:
+          - list
+          - read
+          - write
+          - create-file
+          - create-directory
+          - rename
+          - delete
+          - backup
+          - deploy-dist
+      path:
+        description: "Project-relative path (empty for project root listing)"
+        required: false
+        type: string
+      new_name:
+        description: "New name for rename"
+        required: false
+        type: string
+      source:
+        description: "Repository-relative source file for write/create-file (must already exist in this branch)"
+        required: false
+        type: string
+      content:
+        description: "Optional inline text for write/create-file; avoid secrets because workflow inputs are recorded by GitHub"
+        required: false
+        type: string
+      confirm_delete:
+        description: "Type DELETE to confirm delete operation"
+        required: false
+        type: string
+
+  push:
+    branches:
+      - main
+    paths:
+      - "ops/serv00-requests/*.json"
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: serv00-file-operations
+  cancel-in-progress: false
+
+jobs:
+  operate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout request and source files
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Locate matching successful production build
+        id: build
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_OPERATION: ${{ inputs.operation }}
+          GH_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT_NAME" == "push" ]]; then
+            REQUEST_PATH="$(git diff --name-only HEAD^ HEAD | head -n 1)"
+            OP="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["operation"])' "$REQUEST_PATH")"
+          else
+            OP="$INPUT_OPERATION"
+          fi
+          if [[ "$OP" != "deploy-dist" ]]; then
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "deploy=true" >> "$GITHUB_OUTPUT"
+          for attempt in $(seq 1 60); do
+            response="$(curl --silent --show-error --fail -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/workflows/build.yml/runs?head_sha=$GH_SHA&per_page=20")"
+            run="$(jq -c --arg sha "$GH_SHA" '.workflow_runs | map(select(.head_sha == $sha)) | sort_by(.created_at) | last // empty' <<< "$response")"
+            if [[ -n "$run" ]]; then
+              status="$(jq -r '.status' <<< "$run")"
+              conclusion="$(jq -r '.conclusion // empty' <<< "$run")"
+              run_id="$(jq -r '.id' <<< "$run")"
+              if [[ "$status" == "completed" ]]; then
+                if [[ "$conclusion" != "success" ]]; then
+                  echo "::error::Matching build for $GH_SHA failed: $conclusion"
+                  exit 1
+                fi
+                echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+                echo "Matching build succeeded: $run_id ($GH_SHA)"
+                exit 0
+              fi
+              echo "Matching build $run_id is $status; waiting..."
+            else
+              echo "Waiting for build workflow for $GH_SHA..."
+            fi
+            sleep 10
+          done
+          echo "::error::Timed out waiting for build workflow for $GH_SHA."
+          exit 1
+
+      - name: Download production dist from matching build
+        if: steps.build.outputs.deploy == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: notdev-fmru-dist
+          path: dist
+          run-id: ${{ steps.build.outputs.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Execute operation on Serv00
+        id: operation
+        env:
+          API_BASE_URL: https://pipe.jabidl.ir
+          NOTDEV_API_TOKEN: ${{ secrets.NOTDEV_API_TOKEN }}
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_OPERATION: ${{ inputs.operation }}
+          INPUT_PATH: ${{ inputs.path }}
+          INPUT_NEW_NAME: ${{ inputs.new_name }}
+          INPUT_SOURCE: ${{ inputs.source }}
+          INPUT_CONTENT: ${{ inputs.content }}
+          INPUT_CONFIRM_DELETE: ${{ inputs.confirm_delete }}
+          REQUEST_FILE: ${{ github.event_name == 'push' && github.event.head_commit.message || '' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p operation-output
+
+          if [[ -z "${NOTDEV_API_TOKEN:-}" ]]; then
+            echo "::error::GitHub Secret NOTDEV_API_TOKEN is missing."
+            exit 1
+          fi
+
+          python3 - <<'PY'
+          import json, os, pathlib, sys
+          event = os.environ["EVENT_NAME"]
+          if event == "push":
+              import subprocess
+              changed = subprocess.check_output(["git", "diff", "--name-only", "HEAD^", "HEAD"], text=True).splitlines()
+              files = sorted(p for p in changed if p.startswith("ops/serv00-requests/") and p.endswith(".json"))
+              if len(files) != 1:
+                  raise SystemExit("Push must add or modify exactly one Serv00 request JSON.")
+              request_path = pathlib.Path(files[0])
+              request = json.loads(request_path.read_text(encoding="utf-8"))
+              request["_request_file"] = str(request_path)
+          else:
+              request = {
+                  "operation": os.environ.get("INPUT_OPERATION", ""),
+                  "path": os.environ.get("INPUT_PATH", ""),
+                  "new_name": os.environ.get("INPUT_NEW_NAME", ""),
+                  "source": os.environ.get("INPUT_SOURCE", ""),
+                  "content": os.environ.get("INPUT_CONTENT", ""),
+                  "confirm_delete": os.environ.get("INPUT_CONFIRM_DELETE", "")
+              }
+          allowed = {"list", "read", "write", "create-file", "create-directory", "rename", "delete", "backup", "deploy-dist"}
+          if request.get("operation") not in allowed:
+              raise SystemExit("Unsupported operation.")
+          if request["operation"] == "delete" and request.get("confirm_delete") != "DELETE":
+              raise SystemExit("Delete requires confirm_delete=DELETE.")
+          source = request.get("source")
+          if source:
+              p = pathlib.Path(source)
+              if p.is_absolute() or ".." in p.parts or not p.is_file() or not p.resolve().is_relative_to(pathlib.Path.cwd().resolve()):
+                  raise SystemExit("Source must be an existing repository-relative file inside the checkout.")
+              request["content"] = p.read_text(encoding="utf-8")
+          if request.get("operation") in {"write", "create-file"} and not isinstance(request.get("content", ""), str):
+              raise SystemExit("File content must be UTF-8 text.")
+          op = request["operation"]
+          if op == "write":
+              payload = {"path": request["path"], "content": request.get("content", "")}
+              pathlib.Path("operation-output/payload.json").write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+          elif op in {"create-file", "create-directory"}:
+              payload = {"path": request["path"], "type": "file" if op == "create-file" else "directory"}
+              if op == "create-file": payload["content"] = request.get("content", "")
+              pathlib.Path("operation-output/payload.json").write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+          safe_request = {k:v for k,v in request.items() if k != "content"}
+          pathlib.Path("operation-output/request.json").write_text(json.dumps(safe_request, ensure_ascii=False), encoding="utf-8")
+          PY
+
+          OP="$(python3 -c 'import json;print(json.load(open("operation-output/request.json"))["operation"])')"
+          TARGET="$(python3 -c 'import json;print(json.load(open("operation-output/request.json")).get("path",""))')"
+          echo "Operation: $OP"
+          echo "Target: ${TARGET:-<project root>}"
+
+          case "$OP" in
+            list)
+              curl --silent --show-error --fail-with-body --get "$API_BASE_URL/api/v1/files" \
+                --data-urlencode "path=$TARGET" -H "Authorization: Bearer $NOTDEV_API_TOKEN" -o operation-output/response.json
+              ;;
+            read)
+              curl --silent --show-error --fail-with-body --get "$API_BASE_URL/api/v1/files/content" \
+                --data-urlencode "path=$TARGET" -H "Authorization: Bearer $NOTDEV_API_TOKEN" -o operation-output/response.json
+              ;;
+            write)
+              curl --silent --show-error --fail-with-body -X PUT "$API_BASE_URL/api/v1/files/content" \
+                -H "Authorization: Bearer $NOTDEV_API_TOKEN" -H "Content-Type: application/json" \
+                --data-binary @operation-output/payload.json -o operation-output/response.json
+              ;;
+            create-file|create-directory)
+              curl --silent --show-error --fail-with-body -X POST "$API_BASE_URL/api/v1/files" \
+                -H "Authorization: Bearer $NOTDEV_API_TOKEN" -H "Content-Type: application/json" \
+                --data-binary @operation-output/payload.json -o operation-output/response.json
+              ;;
+            rename)
+              python3 - <<'PY'
+          import json
+          r=json.load(open("operation-output/request.json"))
+          json.dump({"path":r["path"],"newName":r["new_name"]},open("operation-output/payload.json","w"))
+          PY
+              curl --silent --show-error --fail-with-body -X PATCH "$API_BASE_URL/api/v1/files/rename" \
+                -H "Authorization: Bearer $NOTDEV_API_TOKEN" -H "Content-Type: application/json" \
+                --data-binary @operation-output/payload.json -o operation-output/response.json
+              ;;
+            delete)
+              curl --silent --show-error --fail-with-body -X DELETE --get "$API_BASE_URL/api/v1/files" \
+                --data-urlencode "path=$TARGET" -H "Authorization: Bearer $NOTDEV_API_TOKEN" -o operation-output/response.json
+              ;;
+            backup)
+              curl --silent --show-error --fail-with-body "$API_BASE_URL/api/v1/backup" \
+                -H "Authorization: Bearer $NOTDEV_API_TOKEN" -o operation-output/backup.json
+              python3 - <<'PY'
+          import json
+          d=json.load(open("operation-output/backup.json"))
+          print("Backup created:", len(d.get("files",[])), "files")
+          print("Total bytes:", sum(x.get("size",0) for x in d.get("files",[])))
+          PY
+              ;;
+            deploy-dist)
+              if [[ ! -s dist/server.cjs || ! -s dist/index.html ]]; then
+                echo "::error::The matching successful build artifact is missing dist/server.cjs or dist/index.html."
+                exit 1
+              fi
+              echo "Using the successful production artifact for commit $GITHUB_SHA; deployment will not reinstall dependencies or rebuild."
+              python3 - <<'PY'
+          import pathlib
+          root=pathlib.Path("dist")
+          files=sorted(p for p in root.rglob("*") if p.is_file())
+          text_files=[]
+          binary_files=[]
+          for p in files:
+              try:
+                  content=p.read_text(encoding="utf-8")
+              except UnicodeDecodeError:
+                  binary_files.append(p.relative_to(root).as_posix())
+                  continue
+              rel=p.relative_to(root).as_posix()
+              if len(content.encode("utf-8")) > 2*1024*1024:
+                  raise SystemExit(f"File exceeds Serv00 API 2 MB limit: {rel}")
+              text_files.append(rel)
+          if not text_files: raise SystemExit("Build produced no deployable frontend text files.")
+          with open("operation-output/dist-files.txt","w",encoding="utf-8") as out:
+              for rel in text_files:
+                  out.write(rel+"\n")
+          print("Frontend text files ready:",len(text_files))
+          print("Unchanged binary files skipped:",len(binary_files))
+          for rel in binary_files: print("Skipped binary:",rel)
+          PY
+              while IFS= read -r rel; do
+                [[ -z "$rel" ]] && continue
+                target="dist/$rel"
+                python3 - "$target" "$target" <<'PY'
+          import json, pathlib, sys
+          target, source = sys.argv[1], pathlib.Path(sys.argv[2])
+          payload={"path":target,"content":source.read_text(encoding="utf-8")}
+          pathlib.Path("operation-output/deploy-payload.json").write_text(json.dumps(payload,ensure_ascii=False),encoding="utf-8")
+          PY
+                parent="$(dirname "$target")"
+                base="$(basename "$target")"
+                status="$(curl --silent --show-error --output operation-output/parent-list.json --write-out '%{http_code}' --get "$API_BASE_URL/api/v1/files" --data-urlencode "path=$parent" -H "Authorization: Bearer $NOTDEV_API_TOKEN")"
+                if [[ "$status" == "400" ]]; then
+                  python3 - "$parent" <<'PY'
+          import json, pathlib, sys
+          pathlib.Path("operation-output/mkdir-payload.json").write_text(json.dumps({"path":sys.argv[1],"type":"directory"}),encoding="utf-8")
+          PY
+                  curl --silent --show-error --fail-with-body -X POST "$API_BASE_URL/api/v1/files" -H "Authorization: Bearer $NOTDEV_API_TOKEN" -H "Content-Type: application/json" --data-binary @operation-output/mkdir-payload.json -o operation-output/mkdir-response.json
+                  jq -e '.success == true' operation-output/mkdir-response.json >/dev/null
+                  curl --silent --show-error --fail-with-body --get "$API_BASE_URL/api/v1/files" --data-urlencode "path=$parent" -H "Authorization: Bearer $NOTDEV_API_TOKEN" -o operation-output/parent-list.json
+                  status="200"
+                fi
+                if [[ "$status" != "200" ]]; then
+                  echo "::error::Could not list remote directory $parent (HTTP $status)."
+                  exit 1
+                fi
+                exists="$(jq --arg name "$base" '[.entries[] | select(.name == $name and .type == "file")] | length' operation-output/parent-list.json)"
+                if [[ "$exists" == "1" ]]; then
+                  method="PUT"
+                  payload="operation-output/deploy-payload.json"
+                else
+                  method="POST"
+                  python3 - "$target" <<'PY'
+          import json, pathlib, sys
+          p=json.load(open("operation-output/deploy-payload.json"))
+          p["type"]="file"
+          pathlib.Path("operation-output/deploy-payload.json").write_text(json.dumps(p,ensure_ascii=False),encoding="utf-8")
+          PY
+                  payload="operation-output/deploy-payload.json"
+                fi
+                if [[ "$method" == "PUT" ]]; then
+                  curl --silent --show-error --fail-with-body -X PUT "$API_BASE_URL/api/v1/files/content" -H "Authorization: Bearer $NOTDEV_API_TOKEN" -H "Content-Type: application/json" --data-binary "@$payload" -o operation-output/deploy-response.json
+                else
+                  curl --silent --show-error --fail-with-body -X POST "$API_BASE_URL/api/v1/files" -H "Authorization: Bearer $NOTDEV_API_TOKEN" -H "Content-Type: application/json" --data-binary "@$payload" -o operation-output/deploy-response.json
+                fi
+                jq -e '.success == true' operation-output/deploy-response.json >/dev/null
+                echo "Deployed: $target"
+              done < operation-output/dist-files.txt
+
+              # Verify the compiled backend was deployed byte-for-byte before requesting Passenger restart.
+              curl --silent --show-error --fail-with-body --get "$API_BASE_URL/api/v1/files/content" \
+                --data-urlencode "path=dist/server.cjs" \
+                --header "Authorization: Bearer $NOTDEV_API_TOKEN" \
+                --output operation-output/deployed-server.json
+              jq -e '.success == true and (.content | type == "string")' operation-output/deployed-server.json >/dev/null
+              python3 - <<'PY'
+          import json, pathlib
+          data=json.loads(pathlib.Path("operation-output/deployed-server.json").read_text(encoding="utf-8"))
+          pathlib.Path("operation-output/remote-server.cjs").write_text(data["content"],encoding="utf-8",newline="")
+          PY
+              if ! cmp -s dist/server.cjs operation-output/remote-server.cjs; then
+                echo "::error::Deployed dist/server.cjs does not match the freshly built Main artifact."
+                exit 1
+              fi
+              echo "Compiled backend read-back verification passed."
+
+              python3 - <<'PY'
+          import json, pathlib, time
+          pathlib.Path("operation-output/restart-payload.json").write_text(
+              json.dumps({"path":"tmp/restart.txt","content":str(time.time())+"\\n"}),
+              encoding="utf-8"
+          )
+          PY
+              curl --silent --show-error --fail-with-body -X PUT "$API_BASE_URL/api/v1/files/content" \
+                --header "Authorization: Bearer $NOTDEV_API_TOKEN" \
+                --header "Content-Type: application/json" \
+                --data-binary @operation-output/restart-payload.json \
+                --output operation-output/restart-response.json
+              jq -e '.success == true' operation-output/restart-response.json >/dev/null
+              printf '{"success":true,"message":"Main frontend and compiled backend deployed; Passenger restart requested.","files":%s}\n' "$(wc -l < operation-output/dist-files.txt | tr -d ' ')" > operation-output/response.json
+              echo "Passenger restart requested after verified backend deployment."
+              ;;
+          esac
+
+          if [[ "$OP" != "backup" && "$OP" != "deploy-dist" ]]; then
+            jq -e '.success == true' operation-output/response.json >/dev/null
+            echo "Serv00 API returned success."
+            if [[ "$OP" == "list" ]]; then
+              jq -r '.entries[] | [.type, (.size // "-"), .path] | @tsv' operation-output/response.json
+            elif [[ "$OP" == "read" ]]; then
+              jq -r '.content' operation-output/response.json > operation-output/file-content.txt
+              echo "Read completed; file content is included in the workflow artifact."
+            else
+              jq -c '{success, path, message}' operation-output/response.json
+            fi
+          fi
+          rm -f operation-output/payload.json operation-output/deploy-payload.json operation-output/deploy-response.json operation-output/parent-list.json operation-output/mkdir-payload.json operation-output/mkdir-response.json
+
+      - name: Upload operation result
+        uses: actions/upload-artifact@v4
+        with:
+          name: serv00-operation-result-${{ github.run_id }}
+          path: operation-output/
+          if-no-files-found: error
+          retention-days: 7

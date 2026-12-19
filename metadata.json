@@ -1,0 +1,8 @@
+{
+  "name": "NotDev Cloud Manager",
+  "description": "Panel Version: 2.1.8 | Modern file manager with direct remote uploads, YouTube downloader, Torrent downloader, and seamless multi-cloud storage integrations (Google Drive, Telegram Cloud, Backblaze B2, Koofr WebDAV, Hugging Face, GitHub Releases) with live quota monitoring and stream piping.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

@@ -1,0 +1,117 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Vazirmatn:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Vazirmatn", "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+/* Custom premium styling */
+body {
+  font-family: var(--font-sans);
+  background-color: #0b0f19;
+  color: #f3f4f6;
+  overflow-x: hidden;
+}
+
+/* Glassmorphism scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: rgba(15, 23, 42, 0.4);
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.2);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.4);
+}
+
+/* Custom animation timings */
+.pulse-glow {
+  animation: glow 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+@keyframes glow {
+  0%, 100% {
+    box-shadow: 0 0 5px rgba(59, 130, 246, 0.2);
+  }
+  50% {
+    box-shadow: 0 0 20px rgba(59, 130, 246, 0.6);
+  }
+}
+
+
+/* Indeterminate transfer progress: animated without implying a fake percentage. */
+@keyframes progress-indeterminate {
+  0% { transform: translateX(-120%); }
+  100% { transform: translateX(360%); }
+}
+.animate-progress-indeterminate {
+  position: relative;
+  animation: progress-indeterminate 1.35s ease-in-out infinite;
+}
+
+@keyframes upload-stage-indeterminate {
+  0% { transform: translateX(0); }
+  100% { transform: translateX(250%); }
+}
+.animate-upload-stage-indeterminate {
+  position: relative;
+  animation: upload-stage-indeterminate 1.25s ease-in-out infinite alternate;
+}
+
+
+/* Premium glass destination selector */
+.destination-storage-button {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  backdrop-filter: blur(18px) saturate(145%);
+  -webkit-backdrop-filter: blur(18px) saturate(145%);
+  background-image: linear-gradient(135deg, rgba(148, 163, 184, 0.19), rgba(71, 85, 105, 0.12) 48%, rgba(15, 23, 42, 0.2));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.16), 0 5px 18px rgba(0,0,0,.18);
+}
+.destination-storage-button:hover {
+  border-color: rgba(251, 146, 60, .85);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.22), 0 0 0 1px rgba(251,146,60,.12), 0 7px 22px rgba(0,0,0,.22);
+}
+
+.destination-storage-button__icon {
+  background: linear-gradient(145deg, rgba(255,255,255,.2), rgba(100,116,139,.16));
+  border: 1px solid rgba(255,255,255,.18);
+  box-shadow: inset 0 1px 2px rgba(255,255,255,.15), 0 2px 7px rgba(0,0,0,.18);
+}
+
+/* Static orange neon glass action buttons (no animation). */
+.neon-orbit-btn {
+  --orbit-text: #34d399;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  color: var(--orbit-text);
+  border: 1px solid rgba(249,115,22,.95);
+  background: linear-gradient(135deg, rgba(148,163,184,.24), rgba(71,85,105,.34) 48%, rgba(30,41,59,.42));
+  backdrop-filter: blur(20px) saturate(150%);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.17), 0 0 8px rgba(249,115,22,.45), 0 0 19px rgba(249,115,22,.22), 0 7px 22px rgba(0,0,0,.28);
+  text-shadow: 0 0 10px currentColor;
+}
+.neon-orbit-btn:hover:not(:disabled) {
+  background: linear-gradient(135deg, rgba(148,163,184,.32), rgba(71,85,105,.42) 48%, rgba(30,41,59,.52));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.23), 0 0 10px rgba(249,115,22,.72), 0 0 25px rgba(249,115,22,.38), 0 9px 26px rgba(0,0,0,.32);
+}
+
+.neon-orbit-btn:disabled { filter: saturate(.55); }
+.neon-orbit-btn__label, .neon-orbit-btn__icon { color: currentColor; }
+.neon-orbit-btn--green { --orbit-text: #39e6a0; }
+.neon-orbit-btn--red { --orbit-text: #ff626f; }
+.neon-orbit-btn--purple { --orbit-text: #c084fc; }
+@media (prefers-reduced-motion: reduce) {
+}
