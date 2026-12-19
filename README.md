@@ -211,14 +211,12 @@ Add accounts from **Settings → Cloud Storages**. Enter credentials only in the
 
 ## 🖼️ Screenshots
 <p align="center">
-  <img src="images/1.png" width="48%" alt="Main dashboard" />
-  <img src="images/2.png" width="48%" alt="Cloud storage" />
-  <img src="images/3.png" width="48%" alt="Remote upload" />
-  <img src="images/4.png" width="48%" alt="YouTube downloader" />
-  <img src="images/5.png" width="48%" alt="YouTube download" />
-  <img src="images/6.png" width="48%" alt="GitHub storage" />
-  <img src="images/7.png" width="48%" alt="Cloud settings" />
-  <img src="images/8.png" width="48%" alt="Panel settings" />
+  <img src="images/Main.jpg" width="48%" alt="Main dashboard" />
+  <img src="images/Remote.jpg" width="48%" alt="Cloud storage" />
+  <img src="images/Youtube.jpg" width="48%" alt="Remote upload" />
+  <img src="images/Torrent.jpg" width="48%" alt="YouTube downloader" />
+  <img src="images/Settings.jpg" width="48%" alt="YouTube download" />
+  <img src="images/About.jpg" width="48%" alt="GitHub storage" />
 </p>
 
 </div>
