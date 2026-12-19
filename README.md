@@ -223,16 +223,32 @@ Add accounts from **Settings → Cloud Storages**. Enter credentials only in the
 
 ---
 
+---
+
 <p align="center">
-  <strong>Made for a simpler, more organized personal cloud.</strong><br />
-  ---
+  <strong>☁️ Made for a simpler, more organized personal cloud.</strong>
+</p>
 
-## License
+---
 
-This project is licensed under the **GNU General Public License v3.0 (GPL-3.0)**.
+## 📜 License
 
-Copyright (C) 2026 NotDev-CFM Contributors
+**NotDev-CFM** is open-source software licensed under the  
+**GNU General Public License v3.0 (GPL-3.0).**
 
-You are free to use, modify, and redistribute this software under the terms of the GNU GPL v3.0.
+© 2026 NotDev-CFM Contributors
 
+### ⚖️ Your Rights
+
+- 🆓 **Use:** Use the software freely.
+- 🛠️ **Modify:** Study and modify the source code.
+- 🔄 **Share:** Redistribute original or modified versions.
+- 🌍 **Open Source:** Distributed under the same GPL-3.0 terms.
+
+📖 **Full License:** [GNU GPL v3.0](https://www.gnu.org/licenses/gpl-3.0.html)
+
+---
+
+<p align="center">
+  <sub>Built with ❤️ for a better cloud experience.</sub>
 </p>
