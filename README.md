@@ -4,7 +4,7 @@
 </p>
 <p align="center">
   <a href="#-english"><img src="https://img.shields.io/badge/English-2563eb?style=for-the-badge" alt="English" /></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-f59e0b?style=for-the-badge" alt="MIT License" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-f59e0b?style=for-the-badge" alt="GPL-3.0 License" /></a>
 </p>
 <p align="center">
   <img src="https://img.shields.io/badge/Version-2.1.8-7c3aed?style=flat-square" alt="Version 2.1.8" />
