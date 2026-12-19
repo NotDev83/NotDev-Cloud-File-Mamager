@@ -105,8 +105,8 @@ The panel accepts both **Magnet links** and **`.torrent` files**. After inspecti
 ### Development
 
 ```bash
-git clone https://github.com/jabi7james/NotDev-FMRU.git
-cd NotDev-FMRU
+git clone https://github.com/NotDev83/NotDev-CFM.git
+cd NotDev-CFM
 npm install
 npm run dev
 ```
